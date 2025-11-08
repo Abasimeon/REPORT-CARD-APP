@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="rw">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interactive Report Card Generator</title>
+<style>
+  body{font-family:Arial,sans-serif;margin:10px}
+  h1{font-size:20px;text-align:center;margin-bottom:12px}
+  .controls, .student-form{margin-bottom:15px}
+  input, select{padding:5px;margin:3px 0;width:100%}
+  table{width:100%;border-collapse:collapse;margin-top:10px}
+  th,td{border:1px solid #aaa;padding:6px;text-align:left}
+  .card{width:320px;border:1px solid #222;border-radius:8px;padding:12px;margin:8px;box-sizing:border-box;page-break-inside:avoid}
+  .cards{display:flex;flex-wrap:wrap}
+  .school{font-weight:700;margin-bottom:6px;text-align:center}
+  .summary{margin-top:8px;font-weight:600}
+  .actions{margin-top:12px}
+  button{padding:6px 10px;border-radius:6px;border:1px solid #444;background:#f3f3f3;cursor:pointer;margin-right:6px}
+  img.logo{max-width:80px;max-height:80px;display:block;margin:auto;margin-bottom:6px}
+  td[contenteditable]{background:#f9f9f9}
+</style>
+</head>
+<body>
+<h1>Interactive Report Card Generator</h1>
+
+<div class="controls">
+  <label>Upload School Logo:</label><br>
+  <input type="file" id="logoUpload" accept="image/*" />
+</div>
+
+<div class="student-form">
+  <label>Class / Grade:</label><br>
+  <input type="text" id="className" placeholder="Urugero: P6 / S1" />
+  <label>Academic Year:</label><br>
+  <input type="text" id="academicYear" placeholder="Urugero: 2025-2026" />
+  <label>Add Student Name:</label><br>
+  <input type="text" id="studentName" placeholder="Full Name" />
+  <button id="addStudentBtn">Add Student</button>
+</div>
+
+<table id="studentsTable">
+  <thead>
+    <tr><th>Name</th><th>Subjects & Scores (editable)</th><th>Actions</th></tr>
+  </thead>
+  <tbody></tbody>
+</table>
+
+<div class="actions">
+  <button id="generateBtn">Generate Report Cards</button>
+  <button id="printBtn">Print</button>
+  <button id="downloadPdfBtn">Download PDF</button>
+</div>
+
+<div id="cardsContainer" class="cards"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.9.3/html2pdf.bundle.min.js"></script>
+<script>
+let students=[];
+let logoSrc='';
+
+document.getElementById('logoUpload').addEventListener('change', function(e){
+  const reader=new FileReader();
+  reader.onload=function(evt){ logoSrc=evt.target.result; };
+  reader.readAsDataURL(e.target.files[0]);
+});
+
+function createStudentRow(student){
+  const tr=document.createElement('tr');
+  const subjectsEditable='<div contenteditable style="min-width:150px;">Math: , English: , Science: </div>';
+  tr.innerHTML=`
+    <td>${student.name}</td>
+    <td contenteditable style="min-width:200px">Math: , English: , Science: </td>
+    <td><button class="removeBtn">Remove</button></td>`;
+  tr.querySelector('.removeBtn').addEventListener('click',()=>{
+    students=students.filter(s=>s!==student);
+    tr.remove();
+  });
+  return tr;
+}
+
+document.getElementById('addStudentBtn').addEventListener('click',()=>{
+  const name=document.getElementById('studentName').value.trim();
+  if(!name){ alert('Shyiramo izina ryumunyeshuri'); return; }
+  const student={name:name};
+  students.push(student);
+  const tr=createStudentRow(student);
+  document.querySelector('#studentsTable tbody').appendChild(tr);
+  document.getElementById('studentName').value='';
+});
+
+function scoreToGrade(avg){
+  if(avg>=80) return 'A';
+  if(avg>=70) return 'B';
+  if(avg>=60) return 'C';
+  if(avg>=50) return 'D';
+  return 'E';
+}
+
+document.getElementById('generateBtn').addEventListener('click',()=>{
+  const container=document.getElementById('cardsContainer');
+  container.innerHTML='';
+  const className=document.getElementById('className').value || '';
+  const year=document.getElementById('academicYear').value || '';
+  document.querySelectorAll('#studentsTable tbody tr').forEach(tr=>{
+    const name=tr.cells[0].innerText.trim();
+    const subjectStr=tr.cells[1].innerText.trim();
+    const subjects=subjectStr.split(',').map(s=>s.split(':').map(x=>x.trim()));
+    let total=0,count=0;
+    const tableRows=subjects.map(([sub,score])=>{
+      const num=parseFloat(score)||0; total+=num; count++;
+      return `<tr><td>${sub}</td><td>${num}</td></tr>`;
+    }).join('');
+    const avg=count? total/count:0;
+    const grade=scoreToGrade(avg);
+    const div=document.createElement('div'); div.className='card';
+    div.innerHTML=`
+      ${logoSrc?`<img class='logo' src='${logoSrc}'>`:''}
+      <div class='school'>ISHURI RYACU</div>
+      <div class='small'>Class: ${className} | Year: ${year}</div>
+      <h3>${name}</h3>
+      <table><thead><tr><th>Subject</th><th>Score</th></tr></thead><tbody>${tableRows}</tbody></table>
+      <div class='summary'>Total: ${total.toFixed(2)} | Average: ${avg.toFixed(2)} | Grade: ${grade}</div>
+      <div class='small'>Signature: ____________</div>
+    `;
+    container.appendChild(div);
+  });
+});
+
+document.getElementById('printBtn').addEventListener('click',()=>{
+  const content=document.getElementById('cardsContainer').innerHTML;
+  if(!content){ alert('Generate cards mbere yo guprinta'); return; }
+  const w=window.open('','_blank');
+  w.document.write('<html><head><title>Indangamanota</title><style>body{font-family:Arial;margin:10px}.card{page-break-inside:avoid;margin:6px;}</style></head><body>');
+  w.document.write(content); w.document.write('</body></html>');
+  w.document.close(); w.focus(); setTimeout(()=>w.print(),300);
+});
+
+document.getElementById('downloadPdfBtn').addEventListener('click',()=>{
+  const container=document.getElementById('cardsContainer');
+  if(!container.innerHTML){ alert('Generate cards mbere'); return; }
+  const clone=container.cloneNode(true);
+  html2pdf().set({margin:0.4,filename:'indangamanota.pdf',image:{type:'jpeg',quality:0.98},html2canvas:{scale:2},jsPDF:{unit:'in',format:'a4',orientation:'portrait'}}).from(clone).save();
+});
+</script>
+</body>
+</html>
